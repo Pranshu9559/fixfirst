@@ -60,3 +60,25 @@ print(f"Scanned {len(files)} code files\n")
 print(f"{'Score':<6} {'CCN':<4} {'Lines':<6} {'Chg':<4} {'Auth':<5} File")
 for n, m in ranked[:10]:
     print(f"{m['score']:<6} {m['max_ccn']:<4} {m['loc']:<6} {m['changes']:<4} {m['authors']:<5} {n}")
+
+# 5. Save everything to a SQLite database
+import sqlite3
+
+con = sqlite3.connect("results.db")
+con.execute("""CREATE TABLE IF NOT EXISTS results (
+    scan_date TEXT, repo TEXT, file TEXT,
+    max_ccn INTEGER, loc INTEGER, changes INTEGER, authors INTEGER, score REAL)""")
+
+now = datetime.now().isoformat(timespec="seconds")
+con.executemany(
+    "INSERT INTO results VALUES (?,?,?,?,?,?,?,?)",
+    [(now, REPO, n, m["max_ccn"], m["loc"], m["changes"], m["authors"], m["score"])
+     for n, m in files.items()])
+con.commit()
+
+# Read it back to prove it was saved
+print("\nSaved to results.db. Top 3 from the database:")
+for row in con.execute(
+        "SELECT file, score FROM results ORDER BY score DESC LIMIT 3"):
+    print(row)
+con.close()
