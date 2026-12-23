@@ -1,4 +1,4 @@
-from fixfirst import WEIGHTS, add_scores, clean, rank01
+from fixfirst import WEIGHTS, add_scores, clean, is_test_file, rank01
 
 
 def test_clean_makes_windows_and_linux_paths_match():
@@ -45,3 +45,27 @@ def test_file_that_tops_every_metric_scores_100():
     }
     add_scores(files)
     assert files["top.py"]["score"] == 100.0
+
+
+def test_is_test_file_recognises_common_test_names():
+    assert is_test_file("tests/test_options.py")
+    assert is_test_file("gson/src/test/java/JsonReaderTest.java")
+    assert is_test_file("web/app.spec.js")
+    assert is_test_file("cmd/server_test.go")
+
+
+def test_is_test_file_ignores_normal_code():
+    assert not is_test_file("src/click/core.py")
+    assert not is_test_file("pkg/latest.py")
+    assert not is_test_file("src/Attestation.java")
+
+
+def test_test_files_are_scored_separately_from_code():
+    files = {
+        "core.py": {"max_ccn": 40, "loc": 2000, "changes": 100, "authors": 20, "is_test": False},
+        "util.py": {"max_ccn": 1, "loc": 1, "changes": 1, "authors": 1, "is_test": False},
+        "test_core.py": {"max_ccn": 90, "loc": 9000, "changes": 900, "authors": 90, "is_test": True},
+    }
+    add_scores(files)
+    # the huge test file does not push core.py below 100
+    assert files["core.py"]["score"] == 100.0
