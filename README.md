@@ -37,7 +37,10 @@ python -m streamlit run app.py
 
 ## Dashboard
 
-Paste a repository on the Home page, click Scan, and the Results page shows the riskiest files as a chart and a table, with filters and an explanation for each file.
+Paste a repository on the Home page, click Scan, and the Results page shows the riskiest files as a chart and a table, with filters and an 
+explanation for each file.
+
+![FixFirst dashboard](docs/dashboard.png)
 
 ## Example output
 
