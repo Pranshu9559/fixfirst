@@ -8,7 +8,7 @@ import os
 import re
 import subprocess
 
-REPO_FOLDERS = ["click", "flask", "requests", "httpx", "pytest"]
+REPO_FOLDERS = ["click", "flask", "requests", "pytest", "werkzeug", "scrapy"]
 LABEL_MONTHS = 12      # fixes in this window are what we will try to predict
 HISTORY_MONTHS = 24    # commits counted for context
 
