@@ -18,6 +18,8 @@ venv\Scripts\activate
 pip install lizard pydriller streamlit
 ```
 
+On Mac or Linux, activate the environment with `source venv/bin/activate` instead.
+
 ## Use
 
 From the command line:
@@ -37,8 +39,7 @@ python -m streamlit run app.py
 
 ## Dashboard
 
-Paste a repository on the Home page, click Scan, and the Results page shows the riskiest files as a chart and a table, with filters and an 
-explanation for each file.
+Paste a repository on the Home page, click Scan, and the Results page shows the riskiest files as a chart and a table, with filters and an explanation for each file.
 
 ![FixFirst dashboard](docs/dashboard.png)
 
@@ -67,6 +68,27 @@ Each file gets a rank for four measures, compared with other files in the same r
 
 The weighted result is a score from 0 to 100. Test files are scored separately from normal code, so large tests do not push real code down the ranking. Results are also saved in `results.db` (SQLite), which the dashboard reads.
 
+## Evaluation
+
+I tested whether the score predicts which files get a bug-fix commit later. For six Python projects (click, flask, requests, pytest, werkzeug, scrapy), each file was measured as it was 12 months ago. A file is labelled 1 if a bug-fix commit touched it in the following 12 months. Bug fixes are found from commit messages, so the labels are imperfect. The dataset has 328 files, 123 of them fixed later.
+
+| Method | Average AUC |
+|---|---|
+| Lines of code only | 0.76 |
+| Logistic regression | 0.75 |
+| Random forest | 0.75 |
+| FixFirst formula | 0.74 |
+
+AUC is the chance that a file fixed later is ranked above one that was not (0.5 is a coin flip, 1.0 is perfect). The models were always tested on a repository they had not seen during training.
+
+What this shows:
+
+- The formula ranks files well above chance. 67% of the files in its top 20% were fixed later, against 38% of all files.
+- Training a model did not improve on the formula, and ranking by file size alone was just as good on this data.
+- The data is small, so differences of about 0.02 are within noise.
+
+To repeat it, clone the six projects into a folder named `repos`, then run `python build_dataset.py`, `python evaluate_baseline.py` and `python train_model.py` (the last one needs `pip install scikit-learn`). The dataset behind these numbers was built on 25 December 2026 and is saved as `ml_data.csv`. The time windows are relative to today, so rebuilding later gives slightly different numbers.
+
 ## Tests
 
 ```
@@ -75,17 +97,20 @@ python -m pytest -q
 
 ## Limits
 
-- The weights are a first guess and have not been validated against real bug data yet.
+- The weights are a first guess. A test on six Python repositories (see Evaluation) shows the score beats chance but is no better than ranking by file size alone.
 - Test files are detected by name and folder and hidden by default. Detection is a guess, so unusual naming styles may be missed. Benchmarks and example code are not detected yet.
 - Only files with functions that Lizard can parse are scored, so some file types are skipped.
+- Only changes inside the chosen history window are counted (24 months by default), so old repositories need a larger `--months` value.
+- Scores are relative to the other files in the same repository, so very small repositories give extreme scores (100 and 0) that should not be over-read.
 - Public repositories only so far.
 
 ## Roadmap
 
 - [x] Dashboard (Streamlit)
 - [x] Handle test files separately
-- [ ] ML model to predict bug-prone files
+- [x] Test whether an ML model beats the formula (it did not on six repositories)
+- [ ] Test on more repositories and other languages
 
 ## Tech
 
-Python, Lizard, PyDriller, SQLite, Streamlit, pandas, pytest.
+Python, Lizard, PyDriller, SQLite, Streamlit, pandas, pytest, scikit-learn.
