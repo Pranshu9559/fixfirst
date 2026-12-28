@@ -130,7 +130,7 @@ def page_home(df):
         col.button(label, key=f"sample_{label}", on_click=pick_sample, args=(url,))
 
     with st.expander("Options"):
-        months = st.slider("History to read (months)", 6, 60, 24)
+        months = st.slider("History to read (months)", 6, 240, 24)
 
     if go:
         src = (source or "").strip()
