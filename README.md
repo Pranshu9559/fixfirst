@@ -15,7 +15,7 @@ git clone https://github.com/Pranshu9559/fixfirst.git
 cd fixfirst
 python -m venv venv
 venv\Scripts\activate
-pip install lizard pydriller streamlit
+pip install -r requirements.txt
 ```
 
 On Mac or Linux, activate the environment with `source venv/bin/activate` instead.
