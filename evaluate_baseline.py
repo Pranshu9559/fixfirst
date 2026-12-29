@@ -16,12 +16,12 @@ from collections import defaultdict
 from fixfirst import WEIGHTS, rank01
 
 METHODS = {
-    "FixFirst formula": None,          # weighted mix, calculated below
-    "lines of code only": "loc",
-    "complexity only": "max_ccn",
-    "changes only": "changes",
-    "authors only": "authors",
-    "past bug fixes only": "past_fixes",
+    "formula": None,                   # the FixFirst weighted mix, calculated below
+    "lines": "loc",
+    "complexity": "max_ccn",
+    "changes": "changes",
+    "authors": "authors",
+    "past fixes": "past_fixes",
 }
 
 
@@ -52,32 +52,60 @@ def scores_for(method, rows):
     return [r[method] for r in rows]
 
 
+SHORT = {"python": "py", "java": "java", "javascript": "js"}
+
+
+def language_of(rows):
+    return rows[0]["language"]
+
+
+def print_table(title, table, repos, languages, methods):
+    """One row per repo, one column per method, then averages per language."""
+    print(title + "\n")
+    print(f"{'':<20}" + "".join(f"{m:>12}" for m in methods))
+    for repo in repos:
+        cells = "".join(f"{table[m][repo]:>12.2f}" if table[m][repo] is not None
+                        else f"{'-':>12}" for m in methods)
+        print(f"{repo + ' (' + SHORT[languages[repo]] + ')':<20}{cells}")
+    print()
+    groups = [(lang, [r for r in repos if languages[r] == lang])
+              for lang in dict.fromkeys(languages[r] for r in repos)]
+    groups.append(("ALL REPOS", list(repos)))
+    for name, members in groups:
+        cells = ""
+        for m in methods:
+            good = [table[m][r] for r in members if table[m][r] is not None]
+            cells += f"{sum(good) / len(good):>12.2f}"
+        print(f"{'avg ' + name:<20}{cells}")
+
+
 def main():
     by_repo = load()
     repos = list(by_repo)
-    print(f"{'AUC (0.5 = coin flip)':<22}" + "".join(f"{r:>10}" for r in repos) + f"{'average':>10}")
+    languages = {r: language_of(by_repo[r]) for r in repos}
+    table = {label: {} for label in METHODS}
     for label, column in METHODS.items():
-        values = []
         for repo in repos:
             rows = by_repo[repo]
-            values.append(auc(scores_for(column, rows), [r["label"] for r in rows]))
-        good = [v for v in values if v is not None]
-        avg = sum(good) / len(good)
-        cells = "".join(f"{v:>10.2f}" if v is not None else f"{'-':>10}" for v in values)
-        print(f"{label:<22}{cells}{avg:>10.2f}")
+            table[label][repo] = auc(scores_for(column, rows), [r["label"] for r in rows])
+    print_table("AUC per repo (0.5 = coin flip)", table, repos, languages, list(METHODS))
 
     # Practical view: look only at the 20% of files the formula ranks highest
-    top_hits = top_total = all_hits = all_total = 0
-    for rows in by_repo.values():
-        scores = scores_for(None, rows)
-        order = sorted(range(len(rows)), key=lambda i: scores[i], reverse=True)
-        top = order[: max(1, len(rows) // 5)]
-        top_hits += sum(rows[i]["label"] for i in top)
-        top_total += len(top)
-        all_hits += sum(r["label"] for r in rows)
-        all_total += len(rows)
-    print(f"\nFiles fixed later overall:                {100 * all_hits / all_total:.0f}%")
-    print(f"Files fixed later in the formula's top 20%: {100 * top_hits / top_total:.0f}%")
+    for lang in list(dict.fromkeys(languages.values())) + ["all"]:
+        top_hits = top_total = all_hits = all_total = 0
+        for repo, rows in by_repo.items():
+            if lang != "all" and languages[repo] != lang:
+                continue
+            scores = scores_for(None, rows)
+            order = sorted(range(len(rows)), key=lambda i: scores[i], reverse=True)
+            top = order[: max(1, len(rows) // 5)]
+            top_hits += sum(rows[i]["label"] for i in top)
+            top_total += len(top)
+            all_hits += sum(r["label"] for r in rows)
+            all_total += len(rows)
+        print(f"\n{lang:<11} fixed later overall: {100 * all_hits / all_total:>3.0f}%   "
+              f"in the formula's top 20%: {100 * top_hits / top_total:>3.0f}%", end="")
+    print()
 
 
 if __name__ == "__main__":

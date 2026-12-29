@@ -8,9 +8,20 @@ import os
 import re
 import subprocess
 
-REPO_FOLDERS = ["click", "flask", "requests", "pytest", "werkzeug", "scrapy"]
+from fixfirst import SKIP_DIRS, is_test_file
+
+# folder name inside repos/  ->  source file endings that count as code
+REPOS = {
+    "click": (".py",), "flask": (".py",), "requests": (".py",),
+    "pytest": (".py",), "werkzeug": (".py",), "scrapy": (".py",),
+    "gson": (".java",), "commons-lang": (".java",), "junit5": (".java",),
+    "mockito": (".java",), "retrofit": (".java",),
+    "express": (".js",), "axios": (".js",), "Chart.js": (".js",),
+    "fastify": (".js",), "socket.io": (".js",), "jquery": (".js",),
+}
 LABEL_MONTHS = 12      # fixes in this window are what we will try to predict
 HISTORY_MONTHS = 24    # commits counted for context
+EXTRA_SKIP = {"docs", "doc", "examples", "example", "benchmarks", "bench"}
 
 # A commit message that looks like a bug fix
 FIX_WORDS = re.compile(r"\b(fix|fixes|fixed|bug|bugfix|defect|hotfix|regression)\b", re.I)
@@ -21,6 +32,16 @@ NOISE_WORDS = re.compile(
     r"typing|annotations?|examples?|formatting|style)\b", re.I)
 
 
+def is_source_file(path, extensions):
+    """A real code file: right ending, not a test, not docs/examples/build output."""
+    parts = path.split("/")
+    if not path.endswith(extensions) or path.endswith(".min.js"):
+        return False
+    if set(parts[:-1]) & (SKIP_DIRS | EXTRA_SKIP):
+        return False
+    return not is_test_file(path)
+
+
 def git_log(repo, args):
     result = subprocess.run(["git", "-C", repo, "log"] + args,
                             capture_output=True, text=True, encoding="utf-8",
@@ -28,7 +49,7 @@ def git_log(repo, args):
     return result.stdout
 
 
-def count_repo(repo):
+def count_repo(repo, extensions):
     # 1. Subjects of all commits in the history window
     out = git_log(repo, [f"--since={HISTORY_MONTHS}.months.ago", "--no-merges",
                          "--pretty=format:%s"])
@@ -36,7 +57,7 @@ def count_repo(repo):
     fixes = [s for s in subjects if FIX_WORDS.search(s)]
     strict = [s for s in fixes if not NOISE_WORDS.search(s)]
 
-    # 2. Python files touched by strict fixes inside the label window
+    # 2. Source files touched by strict fixes inside the label window
     out = git_log(repo, [f"--since={LABEL_MONTHS}.months.ago", "--no-merges",
                          "--name-only", "--pretty=format:@@%s"])
     touched = set()
@@ -45,25 +66,25 @@ def count_repo(repo):
         if line.startswith("@@"):
             subject = line[2:]
             is_strict_fix = bool(FIX_WORDS.search(subject)) and not NOISE_WORDS.search(subject)
-        elif line.strip() and is_strict_fix and line.endswith(".py"):
+        elif line.strip() and is_strict_fix and is_source_file(line.strip(), extensions):
             touched.add(line.strip())
     return len(subjects), len(fixes), len(strict), len(touched)
 
 
 def main():
     print(f"Commits from the last {HISTORY_MONTHS} months; "
-          f"files touched by fixes in the last {LABEL_MONTHS} months\n")
-    print(f"{'Repo':<10} {'Commits':>8} {'Fix':>6} {'Strict':>7} {'Fix %':>6} {'Files fixed (.py)':>18}")
-    for name in REPO_FOLDERS:
+          f"source files touched by fixes in the last {LABEL_MONTHS} months\n")
+    print(f"{'Repo':<14} {'Type':<6} {'Commits':>8} {'Fix':>6} {'Strict':>7} {'Fix %':>6} {'Files fixed':>12}")
+    for name, extensions in REPOS.items():
         path = os.path.join("repos", name)
         if not os.path.isdir(path):
-            print(f"{name:<10} folder not found: {path}")
-            continue
-        total, fix, strict, files = count_repo(path)
+            continue                      # repos you have not downloaded are skipped
+        total, fix, strict, files = count_repo(path, extensions)
         pct = f"{100 * strict / total:.0f}%" if total else "-"
-        print(f"{name:<10} {total:>8} {fix:>6} {strict:>7} {pct:>6} {files:>18}")
+        print(f"{name:<14} {extensions[0]:<6} {total:>8} {fix:>6} {strict:>7} {pct:>6} {files:>12}")
     print("\nFix = message mentions fix/bug words.")
     print("Strict = Fix, minus messages about docs, CI, typos, releases and similar.")
+    print("Files fixed = code files (no tests, docs or examples) touched by Strict fixes.")
 
 
 if __name__ == "__main__":
